@@ -26,7 +26,7 @@ sast:
 		--config p/typescript \
 		--severity ERROR \
 		--error \
-		--quiet \
+		--verbose \
 		src/
 
 clones:

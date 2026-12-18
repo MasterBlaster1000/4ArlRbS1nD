@@ -41,7 +41,7 @@ rules:
     pattern-sinks:
       - pattern: $EL.innerHTML =$SINK
       - pattern: document.write($SINK)
-      - pattern: "dangerouslySetInnerHTML={{ __html: $SINK }}"
+      - pattern: "<$TAG ... dangerouslySetInnerHTML={{ __html: $SINK }} />"
       - pattern: res.send($SINK)
 
   - id: enterprise-py-log-injection
