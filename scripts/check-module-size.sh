@@ -20,7 +20,7 @@ while IFS= read -r -d '' file; do
     echo "ERROR: $file has ${lines} lines (greenfield limit:${MAX_LOC} LOC). Split into smaller vertical slices." >&2
     VIOLATIONS=$((VIOLATIONS + 1))
   fi
-done < <(find src -type f \(-name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.py'\) -print0)
+done < <(find src -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.py' \) -print0)
 
 if (( VIOLATIONS > 0 )); then
   echo "Module size gate failed (${VIOLATIONS} file(s) over${MAX_LOC} LOC)." >&2
