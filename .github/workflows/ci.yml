@@ -1,0 +1,169 @@
+name: Enterprise Verification Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typecheck-and-test:
+    name: Typecheck, Lint, TDD & Greenfield Size Gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: make typecheck
+      - run: make lint
+      - run: make test
+      - run: make anti-cheat
+      - run: make size-check
+
+  mutation-diff:
+    name: Diff-Scoped Mutation Gate (StrykerJS)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Restore Stryker incremental cache
+        uses: actions/cache@v4
+        with:
+          path: reports/stryker-incremental.json
+          key: stryker-${{ runner.os }}-${{ github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            stryker-${{ runner.os }}-${{ github.ref_name }}-
+            stryker-${{ runner.os }}-main-
+
+      - name: Run diff-scoped incremental mutation gate (>=75%)
+        run: make mutate
+
+      - name: Upload mutation report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stryker-mutation-report
+          path: |
+            reports/mutation-summary.md
+            reports/mutation-report.json
+          if-no-files-found: ignore
+
+  mutation-weekly:
+    name: Weekly Full Mutation Audit (StrykerJS)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - uses: actions/cache@v4
+        with:
+          path: reports/stryker-incremental.json
+          key: stryker-${{ runner.os }}-main-${{ github.sha }}
+          restore-keys: |
+            stryker-${{ runner.os }}-main-
+
+      - run: make mutate-full
+
+  semgrep-sast:
+    name: Semgrep SAST (XSS & Log Injection)
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep:latest
+    env:
+      SEMGREP_SEND_METRICS: "off"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Semgrep with custom XSS & log-injection invariants
+        run: |
+          semgrep scan \
+            --config .semgrep/enterprise-invariants.yml \
+            --config p/owasp-top-ten \
+            --config p/xss \
+            --config p/typescript \
+            --severity ERROR \
+            --sarif --output semgrep.sarif \
+            --error \
+            src/
+
+      - name: Upload SARIF to GitHub Code Scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: semgrep.sarif
+
+  code-clones:
+    name: Clone Detection Gate (jscpd)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for 5+ line code clones (>3% fails)
+        uses: kucherenko/jscpd@v5
+        with:
+          path: src/
+          config: .jscpd.json
+          upload-sarif: true
+
+  dependency-audit:
+    name: Dependency Vulnerability Audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: make audit

@@ -1,0 +1,22 @@
+# Dependencies & environments
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+
+# Build, coverage, scanner, mutation cache & ephemeral Gemini artifacts
+dist/
+build/
+coverage/
+reports/
+.coverage
+htmlcov/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+semgrep.sarif
+
+# Environment secrets
+.env
+.env.*
+!.env.example

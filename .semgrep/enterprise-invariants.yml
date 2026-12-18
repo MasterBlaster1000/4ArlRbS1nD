@@ -1,0 +1,78 @@
+rules:
+  - id: enterprise-ts-log-injection
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >
+      Potential log injection (CWE-117): Do not concatenate or interpolate
+      variables into log messages. Use structured logging objects instead, e.g.,
+      logger.info({ userId }, "user_authenticated").
+    metadata:
+      cwe: "CWE-117: Improper Output Neutralization for Logs"
+      owasp: "A09:2021 - Security Logging and Monitoring Failures"
+    patterns:
+      - pattern-either:
+          - pattern: $LOGGER.$METHOD(`...${$VAR}...`, ...)
+          - pattern: $LOGGER.$METHOD($A +$B, ...)
+      - metavariable-regex:
+          metavariable: $LOGGER
+          regex: ^(console|log|logger|pino|winston)$
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: ^(log|info|warn|error|debug|fatal|trace)$
+
+  - id: enterprise-ts-dom-xss-taint
+    mode: taint
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >
+      Untrusted data reaches an HTML/DOM sink without sanitization (CWE-79).
+      Encode output or pass through DOMPurify.sanitize() first.
+    metadata:
+      cwe: "CWE-79: Cross-site Scripting (XSS)"
+      owasp: "A03:2021 - Injection"
+    pattern-sources:
+      - pattern: req.$FIELD
+      - pattern: request.$FIELD
+      - pattern: window.location.$FIELD
+      - pattern: searchParams.get(...)
+    pattern-sanitizers:
+      - pattern: DOMPurify.sanitize(...)
+      - pattern: escapeHtml(...)
+    pattern-sinks:
+      - pattern: $EL.innerHTML =$SINK
+      - pattern: document.write($SINK)
+      - pattern: "dangerouslySetInnerHTML={{ __html: $SINK }}"
+      - pattern: res.send($SINK)
+
+  - id: enterprise-py-log-injection
+    languages: [python]
+    severity: ERROR
+    message: >
+      Potential log injection (CWE-117): Avoid f-strings, .format(), or string
+      concatenation in logger calls. Pass structured fields via extra={} or structlog.
+    metadata:
+      cwe: "CWE-117: Improper Output Neutralization for Logs"
+    patterns:
+      - pattern-either:
+          - pattern: $LOGGER.$METHOD(f"...", ...)
+          - pattern: $LOGGER.$METHOD("...".format(...), ...)
+          - pattern: $LOGGER.$METHOD($A +$B, ...)
+      - metavariable-regex:
+          metavariable: $LOGGER
+          regex: ^(logging|log|logger)$
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: ^(debug|info|warning|warn|error|critical|exception)$
+
+  - id: enterprise-py-unsafe-html-xss
+    languages: [python]
+    severity: ERROR
+    message: >
+      Potential XSS (CWE-79): Marking dynamic content safe or interpolating
+      into raw HTMLResponse bypasses auto-escaping. Use escaped templates or nh3.clean().
+    metadata:
+      cwe: "CWE-79: Cross-site Scripting (XSS)"
+    pattern-either:
+      - pattern: mark_safe($VAR)
+      - pattern: Markup(f"...")
+      - pattern: HTMLResponse(f"...", ...)
